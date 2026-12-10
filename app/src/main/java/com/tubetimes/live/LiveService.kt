@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import com.tubetimes.MainActivity
 import com.tubetimes.R
 import com.tubetimes.TubeApp
+import com.tubetimes.domain.ArrivalProcessor
 import com.tubetimes.domain.Format
 import com.tubetimes.domain.LatLon
 import com.tubetimes.domain.Preset
@@ -105,7 +106,7 @@ class LiveService : Service() {
         val st = live.state.value
         val nowElapsed = SystemClock.elapsedRealtime()
         val serverNow = live.serverNowMs()
-        val trains = if (st.presetId == preset.id) st.trains.filter { it.expectedArrivalMs - serverNow > -15_000 } else emptyList()
+        val trains = if (st.presetId == preset.id) st.trains.filter { it.expectedArrivalMs - serverNow >= -ArrivalProcessor.EXPIRED_GRACE_MS } else emptyList()
         val secs = trains.map { (it.expectedArrivalMs - serverNow) / 1000 }
         val title = Format.notificationText(preset, secs.take(3), st.statuses)
         val advice = WalkAdvice.evaluate(preset, trains, live.location.value, live.settings.value.speeds, serverNow)

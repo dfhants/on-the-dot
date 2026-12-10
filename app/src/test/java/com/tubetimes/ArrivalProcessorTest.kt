@@ -63,11 +63,13 @@ class ArrivalProcessorTest {
         val raw = listOf(
             dto("1", "northern", -5, "2026-12-10T18:00:00Z"),
             dto("2", "northern", 30, "2026-12-10T18:00:30Z"),
-            dto("3", "northern", 10, "2026-12-10T17:59:50Z"),
+            dto("3", "northern", 10, "2026-12-10T17:59:44Z"),
+            dto("4", "northern", 0, "2026-12-10T17:59:46Z"),
         )
         val now = ArrivalProcessor.parseInstantMs("2026-12-10T18:00:00Z")!!
         val t = ArrivalProcessor.process(raw, listOf("northern"), null, nowServerMs = now)
-        assertEquals(listOf("v:2|P1|${now + 30_000}"), t.map { it.key })
+        // 3 is 16 s past (dropped); 4 is 14 s past, within the grace period (kept as "Due").
+        assertEquals(listOf("v:4|P1|${now - 14_000}", "v:2|P1|${now + 30_000}"), t.map { it.key })
     }
 
     @Test

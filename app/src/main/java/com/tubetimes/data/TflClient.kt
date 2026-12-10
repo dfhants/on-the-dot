@@ -29,8 +29,24 @@ class TflException(
     val code: Int,
     val retryAfterSeconds: Long?,
     message: String,
+    /** TfL answers an invalid app_key with HTTP 429 and "Invalid app_key is provided." */
+    val invalidKey: Boolean = false,
 ) : IOException(message) {
     val rateLimited: Boolean get() = code == 429
+
+    companion object {
+        fun from(code: Int, body: String, retryAfterSeconds: Long?): TflException {
+            val invalidKey = body.contains("Invalid app_key", ignoreCase = true)
+            val msg = when {
+                invalidKey -> "TfL says the API key is invalid. Fix or clear it in Settings."
+                code == 429 -> "TfL rate limit reached; backing off"
+                code == 401 || code == 403 -> "TfL rejected the request (check the API key)"
+                code == 404 -> "Not found"
+                else -> "TfL error $code"
+            }
+            return TflException(code, retryAfterSeconds, msg, invalidKey)
+        }
+    }
 }
 
 data class ClientConfig(
@@ -75,7 +91,7 @@ class TflClient(
             extra.forEach { (k, v) -> addQueryParameter(k, v) }
             if (cfg.appKey.isNotBlank()) addQueryParameter("app_key", cfg.appKey.trim())
             if (bust && cfg.bypassCache) {
-                addQueryParameter("_", "${System.currentTimeMillis()}${Random.nextInt(1000, 9999)}")
+                addQueryParameter("cb", "${System.currentTimeMillis()}${Random.nextInt(1000, 9999)}")
             }
         }.build()
         val request = Request.Builder().url(url).header("Accept", "application/json").build()
@@ -86,14 +102,7 @@ class TflClient(
         response.use { r ->
             val body = r.body?.string().orEmpty()
             if (!r.isSuccessful) {
-                val retryAfter = parseRetryAfter(r.header("Retry-After"), r.header("Date"))
-                val msg = when (r.code) {
-                    429 -> "TfL rate limit reached"
-                    401, 403 -> "TfL rejected the request (check the API key)"
-                    404 -> "Not found"
-                    else -> "TfL error ${r.code}"
-                }
-                throw TflException(r.code, retryAfter, msg)
+                throw TflException.from(r.code, body, parseRetryAfter(r.header("Retry-After"), r.header("Date")))
             }
             val parsed = try {
                 parse(body)

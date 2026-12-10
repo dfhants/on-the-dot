@@ -74,3 +74,9 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
+
+// ./gradlew test -PtflLive=true runs LiveApiTest against the real TfL API.
+tasks.withType<Test>().configureEach {
+    systemProperty("tfl.live", (project.findProperty("tflLive") ?: "false").toString())
+    systemProperty("tfl.appKey", tflAppKey)
+}

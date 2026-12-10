@@ -9,10 +9,13 @@ object ArrivalProcessor {
     /** Predictions for the same vehicle and platform within this window are one train. */
     const val DUPLICATE_WINDOW_MS = 60_000L
 
+    /** A train stays listed as "Due" for this long after its expected time (it may be at the platform). */
+    const val EXPIRED_GRACE_MS = 15_000L
+
     /**
      * Filters, de-duplicates and sorts raw predictions.
      *
-     * - drops predictions with negative timeToStation, and ones already past [nowServerMs]
+     * - drops predictions with negative timeToStation, and ones more than [EXPIRED_GRACE_MS] past [nowServerMs]
      * - keeps only [lineIds] (empty = all) and the optional [filter]
      * - merges duplicates: TfL sometimes lists one train under two lines (e.g. Metropolitan and
      *   Hammersmith & City at Barbican) with the same vehicle and platform a second apart
@@ -28,7 +31,7 @@ object ArrivalProcessor {
         val candidates = raw.mapNotNull { dto ->
             if (dto.timeToStation < 0) return@mapNotNull null
             val expected = parseInstantMs(dto.expectedArrival) ?: return@mapNotNull null
-            if (nowServerMs != null && expected < nowServerMs) return@mapNotNull null
+            if (nowServerMs != null && expected < nowServerMs - EXPIRED_GRACE_MS) return@mapNotNull null
             if (wanted.isNotEmpty() && dto.lineId !in wanted) return@mapNotNull null
             val platform = dto.platformName.orEmpty()
             if (filter != null && !filter.matches(platform)) return@mapNotNull null

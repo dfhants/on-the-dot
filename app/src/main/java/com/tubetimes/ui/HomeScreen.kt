@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tubetimes.TubeApp
 import com.tubetimes.domain.Advice
+import com.tubetimes.domain.ArrivalProcessor
 import com.tubetimes.domain.Format
 import com.tubetimes.domain.LineStatus
 import com.tubetimes.domain.Lines
@@ -130,7 +131,7 @@ fun HomeScreen(app: TubeApp, onManagePresets: () -> Unit, onAddPreset: () -> Uni
     ) { padding ->
         val preset = selected
         val trains = if (preset != null && state.presetId == preset.id) {
-            state.trains.filter { it.expectedArrivalMs - serverNow > -15_000 }
+            state.trains.filter { it.expectedArrivalMs - serverNow >= -ArrivalProcessor.EXPIRED_GRACE_MS }
         } else {
             emptyList()
         }

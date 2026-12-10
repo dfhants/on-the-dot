@@ -1,0 +1,30 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/2 200 
+date: Thu, 10 Dec 2026 18:09:30 GMT
+content-type: application/json; charset=utf-8
+cache-control: public, must-revalidate, max-age=30, s-maxage=60
+via: 1.1 varnish
+strict-transport-security: max-age=31536000
+vary: accept-encoding
+age: 10
+access-control-allow-headers: Content-Type
+access-control-allow-methods: GET,POST,PUT,DELETE,OPTIONS
+access-control-allow-origin: *
+api-entity-payload: Prediction
+x-backend: api
+x-cache: HIT
+x-cache-hits: 1
+x-cacheable: Yes. Cacheable
+x-frame-options: deny
+x-proxy-connection: unset
+x-ttl: 60.000
+x-ttl-rule: 0
+x-varnish: 2018409896 2018405216
+x-aspnet-version: 4.0.30319
+x-operation: StopPoint_ArrivalsByPathId
+x-api: StopPoint
+cf-cache-status: DYNAMIC
+server: cloudflare
+cf-ray: a67e33755d5bd6a7-IAD
+

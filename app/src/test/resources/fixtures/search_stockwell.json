@@ -1,0 +1,1 @@
+{"$type":"Tfl.Api.Presentation.Entities.SearchResponse, Tfl.Api.Presentation.Entities","query":"stockwell","total":1,"matches":[{"$type":"Tfl.Api.Presentation.Entities.MatchedStop, Tfl.Api.Presentation.Entities","icsId":"1000223","topMostParentId":"940GZZLUSKW","modes":["tube"],"zone":"2","id":"940GZZLUSKW","name":"Stockwell Underground Station","lat":51.472184,"lon":-0.122644}]}

@@ -77,3 +77,15 @@ class FormatTest {
         assertEquals("14:05", Format.clockTimeShort(java.time.Instant.parse("2026-07-01T13:05:00Z").toEpochMilli()))
     }
 }
+
+class LineStatusTest {
+    @Test
+    fun worstSeverity() {
+        assertEquals(null, LineStatus.worst(emptyList()))
+        assertEquals(10, LineStatus.worst(listOf(10)))
+        assertEquals(9, LineStatus.worst(listOf(10, 9)))
+        assertEquals(6, LineStatus.worst(listOf(9, 6, 20)))
+        assertEquals(20, LineStatus.worst(listOf(10, 20)))
+        assertEquals(18, LineStatus.worst(listOf(18, 10)))
+    }
+}

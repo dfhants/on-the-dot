@@ -66,10 +66,22 @@ data class LineStatus(
     val description: String,
     val reason: String?,
 ) {
-    val isGoodService: Boolean get() = severity == GOOD_SERVICE
+    val isGoodService: Boolean get() = severity == GOOD_SERVICE || severity == NO_ISSUES
 
     companion object {
         const val GOOD_SERVICE = 10
+        const val NO_ISSUES = 18
+
+        /**
+         * TfL severities are not ordered above 10 (e.g. 20 = Service Closed, 18 = No Issues), so:
+         * anything below 10 beats anything above, lower is worse below 10, and good service loses.
+         */
+        fun worst(severities: List<Int>): Int? {
+            if (severities.isEmpty()) return null
+            val bad = severities.filter { it != GOOD_SERVICE && it != NO_ISSUES }
+            if (bad.isEmpty()) return severities.first()
+            return bad.minBy { if (it < GOOD_SERVICE) it else it + 100 }
+        }
     }
 }
 

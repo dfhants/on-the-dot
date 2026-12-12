@@ -31,7 +31,7 @@ Requirements: JDK 17 or newer and the Android SDK (platform 36, build-tools 36).
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/dfhants/tube-times/releases/latest) on the
+Download the APK from the [latest release](https://github.com/dfhants/on-the-dot/releases/latest) on the
 phone, open it, and allow "Install unknown apps" when asked.
 
 Or, with your own build:

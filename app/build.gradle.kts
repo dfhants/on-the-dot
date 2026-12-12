@@ -16,11 +16,11 @@ val localProps = Properties().apply {
 val tflAppKey: String = localProps.getProperty("tfl.appKey", "")
 
 android {
-    namespace = "com.tubetimes"
+    namespace = "com.onthedot"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.tubetimes"
+        applicationId = "com.onthedot"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

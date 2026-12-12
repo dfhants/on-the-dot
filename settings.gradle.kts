@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TubeTimes"
+rootProject.name = "OnTheDot"
 include(":app")

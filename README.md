@@ -175,3 +175,9 @@ How a train is matched to the destination:
 
 TfL lists trains that start near your station only shortly before they leave, so there may be none
 for some trips, such as Stockwell to Walthamstow Central. See [docs/IDEAS.md](docs/IDEAS.md).
+
+## Licence
+
+Free to use, change and share for any non-commercial purpose, under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). Station, route and train data come from TfL and
+are covered by TfL's own terms, not this licence.

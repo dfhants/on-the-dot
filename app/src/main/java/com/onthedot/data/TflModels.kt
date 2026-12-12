@@ -68,6 +68,33 @@ data class LineModeGroupDto(
     val lineIdentifier: List<String> = emptyList(),
 )
 
+@Serializable
+data class TimetableResponseDto(val timetable: TimetableDto? = null)
+
+@Serializable
+data class TimetableDto(val routes: List<TimetableRouteDto> = emptyList())
+
+@Serializable
+data class TimetableRouteDto(
+    val stationIntervals: List<StationIntervalDto> = emptyList(),
+    val schedules: List<ScheduleDto> = emptyList(),
+)
+
+/** The stops after this one, for the trains with this [id] as their intervalId. */
+@Serializable
+data class StationIntervalDto(val id: String, val intervals: List<IntervalDto> = emptyList())
+
+@Serializable
+data class IntervalDto(val stopId: String)
+
+/** [name] says which days, e.g. "Monday - Thursday" or "Saturday (also Good Friday)". */
+@Serializable
+data class ScheduleDto(val name: String, val knownJourneys: List<JourneyDto> = emptyList())
+
+/** [hour] runs past 23 for trains after midnight, which belong to the day before. */
+@Serializable
+data class JourneyDto(val hour: String, val minute: String, val intervalId: Int = 0)
+
 val TflJson = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
@@ -77,6 +104,7 @@ val TflJson = Json {
 object TflParser {
     fun arrivals(body: String): List<ArrivalDto> = TflJson.decodeFromString(body)
     fun lineStatus(body: String): List<LineStatusDto> = TflJson.decodeFromString(body)
+    fun timetable(body: String): TimetableResponseDto = TflJson.decodeFromString(body)
     fun search(body: String): SearchResponseDto = TflJson.decodeFromString(body)
     fun stopPoint(body: String): StopPointDto = TflJson.decodeFromString(body)
 }

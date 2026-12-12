@@ -14,7 +14,6 @@ import com.onthedot.domain.WalkSpeeds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.jsonArray
@@ -26,12 +25,17 @@ data class AppSettings(
     val bypassCache: Boolean = true,
     /** Time between polls of TfL. */
     val refreshSeconds: Int = 15,
+    /** How long a train stays listed past its time, counting below zero. */
+    val keepSeconds: Int = 15,
 ) {
     /** Two missed polls, and never under a minute. */
     val staleAfterMs: Long get() = maxOf(60_000L, refreshSeconds * 2_000L)
 
+    val keepMs: Long get() = keepSeconds * 1_000L
+
     companion object {
         val REFRESH_CHOICES = listOf(10, 15, 30, 60)
+        val KEEP_CHOICES = listOf(0, 15, 30, 60)
     }
 }
 
@@ -49,6 +53,7 @@ class AppRepository(private val context: Context) {
         val run = doublePreferencesKey("speed_run")
         val bypass = booleanPreferencesKey("bypass_cache")
         val refresh = intPreferencesKey("refresh_seconds")
+        val keep = intPreferencesKey("keep_seconds")
     }
 
     private val serializer = ListSerializer(Preset.serializer())
@@ -85,6 +90,7 @@ class AppRepository(private val context: Context) {
             speeds = WalkSpeeds(p[K.normal] ?: d.normal, p[K.fast] ?: d.fast, p[K.run] ?: d.run),
             bypassCache = p[K.bypass] ?: true,
             refreshSeconds = p[K.refresh] ?: 15,
+            keepSeconds = p[K.keep] ?: 15,
         )
     }.distinctUntilChanged()
 
@@ -100,9 +106,15 @@ class AppRepository(private val context: Context) {
 
     /** Swaps one favourite for another in the same place. The live notification follows if it was showing the old one. */
     suspend fun replacePreset(oldId: String, new: Preset) {
-        val wasSelected = selectedPreset.first()?.id == oldId
-        editPresets { list -> list.filter { it.id == oldId || it.id != new.id }.map { if (it.id == oldId) new else it } }
-        if (wasSelected) select(new)
+        // One edit, so being cancelled can't leave the notification on the old trip.
+        context.dataStore.edit { p ->
+            val list = decode(p[K.presets]).filter { it.id == oldId || it.id != new.id }.map { if (it.id == oldId) new else it }
+            p[K.presets] = TflJson.encodeToString(serializer, list)
+            if (p[K.selected] == oldId) {
+                p[K.selected] = new.id
+                p[K.trip] = TflJson.encodeToString(Preset.serializer(), new)
+            }
+        }
     }
 
     suspend fun deletePreset(id: String) = editPresets { list -> list.filterNot { it.id == id } }
@@ -127,6 +139,7 @@ class AppRepository(private val context: Context) {
                 speeds = WalkSpeeds(p[K.normal] ?: d.normal, p[K.fast] ?: d.fast, p[K.run] ?: d.run),
                 bypassCache = p[K.bypass] ?: true,
                 refreshSeconds = p[K.refresh] ?: 15,
+                keepSeconds = p[K.keep] ?: 15,
             )
             val n = transform(cur)
             p[K.apiKey] = n.apiKey.trim()
@@ -135,6 +148,7 @@ class AppRepository(private val context: Context) {
             p[K.run] = n.speeds.run
             p[K.bypass] = n.bypassCache
             p[K.refresh] = n.refreshSeconds
+            p[K.keep] = n.keepSeconds
         }
     }
 

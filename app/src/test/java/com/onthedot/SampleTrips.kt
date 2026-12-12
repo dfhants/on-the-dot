@@ -14,6 +14,12 @@ object SampleTrips {
         lineIds = listOf("northern"),
         stationLineIds = listOf("northern", "victoria"),
     )
+    val stockwellVictoria = stockwell.copy(
+        id = "trip:940GZZLUSKW:940GZZLUEUS",
+        destinationId = "940GZZLUEUS",
+        destinationName = "Euston",
+        lineIds = listOf("victoria"),
+    )
     val barbican = Preset(
         id = "trip:940GZZLUBBN:940GZZLUKSX",
         stationId = "940GZZLUBBN",

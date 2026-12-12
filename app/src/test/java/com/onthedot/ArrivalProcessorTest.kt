@@ -46,7 +46,7 @@ class ArrivalProcessorTest {
         assertEquals(24, t.size)
         val v401 = t.single { it.key.startsWith("v:401|Westbound") }
         assertEquals(setOf("hammersmith-city", "metropolitan"), v401.lineIds.toSet())
-        assertEquals(ArrivalProcessor.CHECK_FRONT, v401.destination)
+        assertEquals(ArrivalProcessor.CHECK_TRAIN, v401.destination)
         // Same vehicle on the other platform (a different trip) is kept separately.
         assertTrue(t.any { it.key.startsWith("v:401|Eastbound") })
     }
@@ -59,7 +59,7 @@ class ArrivalProcessorTest {
     }
 
     @Test
-    fun dropsNegativeAndPastPredictions() {
+    fun keepsTrainsForAWhileAfterTheirTime() {
         val raw = listOf(
             dto("1", "northern", -5, "2026-12-10T18:00:00Z"),
             dto("2", "northern", 30, "2026-12-10T18:00:30Z"),
@@ -68,8 +68,45 @@ class ArrivalProcessorTest {
         )
         val now = ArrivalProcessor.parseInstantMs("2026-12-10T18:00:00Z")!!
         val t = ArrivalProcessor.process(raw, listOf("northern"), null, nowServerMs = now)
-        // 3 is 16 s past (dropped); 4 is 14 s past, within the grace period (kept as "-0:14").
-        assertEquals(listOf("v:4|P1|${now - 14_000}", "v:2|P1|${now + 30_000}"), t.map { it.key })
+        // 3 is 16 s past (dropped); 4 is 14 s past (kept as "-0:14"). Only the expected time counts, not timeToStation.
+        assertEquals(listOf("v:4|P1|${now - 14_000}", "v:1|P1|$now", "v:2|P1|${now + 30_000}"), t.map { it.key })
+        val all = ArrivalProcessor.process(raw, listOf("northern"), null, nowServerMs = now, keepMs = 30_000)
+        assertEquals(4, all.size)
+        assertEquals(2, ArrivalProcessor.process(raw, listOf("northern"), null, nowServerMs = now, keepMs = 0).size)
+    }
+
+    private val now = ArrivalProcessor.parseInstantMs("2026-12-10T18:00:00Z")!!
+    private fun at(seconds: Int) = java.time.Instant.ofEpochMilli(now + seconds * 1000L).toString()
+
+    /** What is left of [before], once TfL's next response is [after]. */
+    private fun kept(before: List<ArrivalDto>, after: List<ArrivalDto>, keepMs: Long = 15_000, lines: List<String> = listOf("victoria")): List<String> {
+        val previous = ArrivalProcessor.process(before, emptyList(), null)
+        val live = ArrivalProcessor.process(after, lines, null, now, keepMs)
+        return ArrivalProcessor.keepVanished(previous, live, after, lines, now, keepMs).map { it.key.substringAfter("v:").substringBefore("|") }
+    }
+
+    @Test
+    fun keepsTrainsTflDropsAroundTheirTime() {
+        // Dropped with 40 s to go, 10 s after, 20 s after, and 2 minutes ahead (more likely cancelled).
+        val before = listOf(dto("1", "victoria", 0, at(40)), dto("2", "victoria", 0, at(-10)), dto("3", "victoria", 0, at(-20)), dto("4", "victoria", 0, at(120)))
+        assertEquals(listOf("2", "1"), kept(before, emptyList()))
+        assertEquals(listOf("3", "2", "1"), kept(before, emptyList(), keepMs = 30_000))
+        assertEquals(listOf("1"), kept(before, emptyList(), keepMs = 0))
+        // Not for a line that has since been turned off.
+        assertEquals(emptyList<String>(), kept(before, emptyList(), lines = listOf("northern")))
+    }
+
+    @Test
+    fun liveTrainReplacesRememberedOne() {
+        val before = listOf(dto("1", "victoria", 0, at(20)))
+        // Same vehicle, now later.
+        assertEquals(listOf("1"), kept(before, listOf(dto("1", "victoria", 0, at(200)))))
+        // Another number within 59 s either way is the same train. 60 s apart is another one.
+        assertEquals(listOf("9"), kept(before, listOf(dto("9", "victoria", 0, at(79)))))
+        assertEquals(listOf("9"), kept(before, listOf(dto("9", "victoria", 0, at(-10)))))
+        assertEquals(listOf("1", "9"), kept(before, listOf(dto("9", "victoria", 0, at(80)))))
+        // Other platforms don't matter, such as the same train coming back from the terminus.
+        assertEquals(listOf("1"), kept(before, listOf(dto("1", "victoria", 0, at(25)).copy(platformName = "P2", lineId = "x"))))
     }
 
     @Test

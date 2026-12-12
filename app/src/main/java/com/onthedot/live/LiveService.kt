@@ -26,9 +26,9 @@ import androidx.core.content.ContextCompat
 import com.onthedot.MainActivity
 import com.onthedot.R
 import com.onthedot.OnTheDotApp
-import com.onthedot.domain.ArrivalProcessor
 import com.onthedot.domain.Format
 import com.onthedot.domain.Preset
+import com.onthedot.domain.Timetabled
 import com.onthedot.domain.WalkAdvice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -104,7 +104,7 @@ class LiveService : Service() {
         val nowElapsed = SystemClock.elapsedRealtime()
         val serverNow = live.serverNowMs()
         val trains = if (st.presetId == preset.id) {
-            st.trains.filter { it.certain && it.expectedArrivalMs - serverNow >= -ArrivalProcessor.EXPIRED_GRACE_MS }
+            Timetabled.shown(st.trains, st.statuses, serverNow, live.settings.value.keepMs).filter { it.certain }
         } else {
             emptyList()
         }

@@ -88,10 +88,41 @@ copy ever comes back, its `Age` is added to the data age shown in the app.
 - The refresh icon turns red on an error, or when the data (time since the fetch, plus any CDN `Age`)
   is over 60 s old, or 120 s when refreshing every 60 s. The notification says "Out of date" then too.
 - 429s back off using `Retry-After` when present, otherwise doubling from 30 s (max 5 min).
-- Negative predictions are dropped, duplicates merged (TfL lists some Barbican trains under both
+- Duplicates are merged (TfL lists some Barbican trains under both
   Metropolitan and Hammersmith & City with the same vehicle and platform), and trains are sorted
-  by `expectedArrival`. A train counts below zero ("-0:08") for 15 s past its expected
-  time, then goes.
+  by `expectedArrival`. A train counts below zero ("-0:08") until 15 s past its expected time, then goes. Settings
+  has 0, 15, 30 and 60 s.
+- TfL often stops listing a train before that, sometimes with up to a minute to go, and may list it again later.
+  In an hour of recordings on 2026-12-12, 15% of trains went with 0-60 s left. The app keeps these counting until
+  the same limit, unless the new data has that vehicle on the platform, or any train there within 59 s.
+
+## Direction
+
+With location on, each favourite starts from the end you are nearer (at least 20% closer), checked when the app opens. Cards
+are ordered by distance to their From station. The arrows on a card, or on the edit screen, turn it round by hand, and
+that holds until you are nearer the other end. It doesn't turn round by itself while its live notification is running,
+if both directions are favourites, or if there is no direct train back.
+
+## Timetabled trains
+
+TfL only predicts a train once it is about to leave its first station. So the live notice a few stops along is just
+the minutes it takes to get there, and at the first station there is none. From the first four stations of a line, the app
+adds trains from TfL's timetable after the last live one, marked with a small clock. Everywhere else is live only.
+
+- They cover the next 30 minutes, or more if that isn't four trains (60 minutes at most).
+- The timetable is fetched when needed and every 12 hours, per line and station (about 7 KB).
+- A live train replaces any timetabled one up to 59 s after it.
+- They are left out while a line has severe delays or isn't running.
+- TfL has no Monday to Thursday timetable for the Central line, and none for Tuesday to Thursday on the Piccadilly
+  (checked 2026-12-12), so those days stay live only. Bank holidays use the normal day's timetable, which may be wrong.
+- Times are whole minutes, so expect them to be off by a minute or so. Replaying an hour of the Night Tube: of 711
+  checks of a train 4-15 minutes away, 67% were within 1 minute, 83% within 2 and 91% within 3.
+- Half an hour on Saturday afternoon, 2026-12-12, gave 73%, 92% and 96%. But where trains run every 2-4 minutes, such
+  as the Victoria line, that is no better than chance (a train is always due about then). There the timetable tells you how
+  often trains come, not when yours will. It is a real help where trains are 5 minutes or more apart, such as
+  Night Tube, Heathrow and the Hainault loop.
+- TfL listed no live trains at all that afternoon at the first stops of the District's Wimbledon and Richmond branches or
+  the Piccadilly's Uxbridge branch, so every train there is from the timetable, and its accuracy wasn't checked.
 
 ## Live notification
 
@@ -100,7 +131,7 @@ which train to aim for. It shows the next four, all the same size, because the n
 isn't the one to aim for. Each has a bar in its line's colour. With location on, each also has a
 coloured icon for the pace it needs: green walker to stroll, amber walker with speed lines to walk fast,
 red runner to run, or a grey cross if running at your own run speed isn't enough. The times themselves
-are plain text. The pace is a rough estimate that you learn to adjust for, so no train is ever hidden.
+are plain text, red once below zero. The pace is a rough estimate that you learn to adjust for, so no train is ever hidden.
 Within 100 m of the station there is no pace.
 
 Destinations and delays are left out: every train shown goes your way, and the times already include

@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DirectionsSubway
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,11 +33,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.onthedot.OnTheDotApp
 import com.onthedot.data.AppSettings
+import com.onthedot.domain.Format
 import com.onthedot.domain.WalkSpeeds
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -51,6 +54,7 @@ fun SettingsScreen(app: OnTheDotApp, onBack: () -> Unit) {
     var fast by remember { mutableStateOf("") }
     var run by remember { mutableStateOf("") }
     var refresh by remember { mutableStateOf(0) }
+    var keep by remember { mutableStateOf(0) }
     var bypass by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
@@ -61,6 +65,7 @@ fun SettingsScreen(app: OnTheDotApp, onBack: () -> Unit) {
         run = s.speeds.run.toString()
         bypass = s.bypassCache
         refresh = s.refreshSeconds
+        keep = s.keepSeconds
         loaded = true
     }
 
@@ -72,6 +77,7 @@ fun SettingsScreen(app: OnTheDotApp, onBack: () -> Unit) {
                 apiKey = key,
                 bypassCache = bypass,
                 refreshSeconds = refresh,
+                keepSeconds = keep,
                 speeds = WalkSpeeds(parse(normal, d.normal), parse(fast, d.fast), parse(run, d.run)),
             )
         }
@@ -92,19 +98,9 @@ fun SettingsScreen(app: OnTheDotApp, onBack: () -> Unit) {
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = PILL_SPACE),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Icon(Icons.Default.Refresh, "Refresh every")
-                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-                    AppSettings.REFRESH_CHOICES.forEachIndexed { i, s ->
-                        SegmentedButton(
-                            selected = refresh == s,
-                            onClick = { refresh = s },
-                            shape = SegmentedButtonDefaults.itemShape(i, AppSettings.REFRESH_CHOICES.size),
-                            icon = {},
-                        ) { Text("$s s", maxLines = 1) }
-                    }
-                }
-            }
+            Choices(Icons.Default.Refresh, "Refresh every", AppSettings.REFRESH_CHOICES, refresh, { "$it s" }) { refresh = it }
+            // Labelled with the last thing a train's countdown shows before it goes.
+            Choices(Icons.Default.DirectionsSubway, "Keep trains until", AppSettings.KEEP_CHOICES, keep, { Format.countdown(-it.toLong()) }) { keep = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SpeedField("Walk", normal, Modifier.weight(1f)) { normal = it }
                 SpeedField("Fast", fast, Modifier.weight(1f)) { fast = it }
@@ -124,6 +120,23 @@ fun SettingsScreen(app: OnTheDotApp, onBack: () -> Unit) {
                 trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+private fun Choices(icon: ImageVector, description: String, choices: List<Int>, chosen: Int, label: (Int) -> String, onChoose: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(icon, description)
+        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+            choices.forEachIndexed { i, s ->
+                SegmentedButton(
+                    selected = chosen == s,
+                    onClick = { onChoose(s) },
+                    shape = SegmentedButtonDefaults.itemShape(i, choices.size),
+                    icon = {},
+                ) { Text(label(s), maxLines = 1) }
+            }
         }
     }
 }

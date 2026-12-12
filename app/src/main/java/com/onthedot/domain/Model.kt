@@ -45,7 +45,16 @@ data class Preset(
     val filter: PlatformFilter? = null,
     /** Time for gates, escalators and reaching the platform. */
     val allowanceSeconds: Int = 90,
+    /**
+     * The end you were nearer when the direction was last settled. [CHOSEN] if you picked the direction yourself since
+     * then, and null if it has never been settled. See [Trips.facingYou].
+     */
+    val nearEnd: String? = null,
 ) {
+    companion object {
+        const val CHOSEN = ""
+    }
+
     val effectiveLineIds: List<String> get() = lineIds.ifEmpty { stationLineIds }
 }
 
@@ -61,6 +70,8 @@ data class Train(
     val expectedArrivalMs: Long,
     /** False if TfL doesn't say enough to tell whether the train calls at the chosen destination. */
     val certain: Boolean = true,
+    /** From the timetable, as TfL has no live prediction yet. See [Timetabled]. */
+    val scheduled: Boolean = false,
 )
 
 data class LineStatus(

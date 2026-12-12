@@ -80,6 +80,10 @@ class DeviceSmokeTest {
     fun darkMode() {
         live()
         pumpUntil { shown("Barbican to", substring = true) && compose.onAllNodesWithText("–").fetchSemanticsNodes().isEmpty() && shown(":", substring = true) }
+        // Delays come just after the trains, and show below them.
+        val board = ApplicationProvider.getApplicationContext<OnTheDotApp>().live.board
+        pumpUntil { board.value.statuses.isNotEmpty() }
+        repeat(3) { compose.mainClock.advanceTimeBy(250); shadowOf(Looper.getMainLooper()).idle() }
         save("home_dark.png")
     }
 
@@ -93,6 +97,8 @@ class DeviceSmokeTest {
         pumpUntil { shown("Bypass TfL cache") }
         compose.onNodeWithText("15 s").assertIsSelected()
         compose.onNodeWithText("30 s").performClick().assertIsSelected()
+        compose.onNodeWithText("-0:15").assertIsSelected()
+        compose.onNodeWithText("-0:30").performClick().assertIsSelected()
         save("settings.png")
         assertTrue(darkIcons())
         compose.onNodeWithContentDescription("Save").performClick()
@@ -100,7 +106,8 @@ class DeviceSmokeTest {
         pumpUntil { described("Add favourite") }
         val repo = ApplicationProvider.getApplicationContext<OnTheDotApp>().repo
         assertEquals(30, runBlocking { repo.settings.first() }.refreshSeconds)
-        runBlocking { repo.updateSettings { it.copy(refreshSeconds = 15) } }
+        assertEquals(30, runBlocking { repo.settings.first() }.keepSeconds)
+        runBlocking { repo.updateSettings { it.copy(refreshSeconds = 15, keepSeconds = 15) } }
     }
 
     @Test
@@ -233,6 +240,56 @@ class DeviceSmokeTest {
         pumpUntil { top("Stockwell to") < top("Barbican to") }
         pumpUntil { compose.onAllNodesWithText("–").fetchSemanticsNodes().isEmpty() }
         save("home_nearest.png")
+    }
+
+    /** Reversing swaps the stations, keeps the chosen lines, and is saved by the tick like any other change. */
+    @Test
+    fun reverseDirection() {
+        live()
+        val repo = ApplicationProvider.getApplicationContext<OnTheDotApp>().repo
+        runBlocking { repo.savePreset(SampleTrips.stockwell) }
+        pumpUntil { shown("Stockwell to Moorgate") }
+        compose.onNodeWithText("Stockwell to Moorgate").performClick()
+        pumpUntil { described("Delete") }
+        compose.onNodeWithContentDescription("Reverse direction").performClick()
+        fun top(text: String) = compose.onNode(hasText(text) and hasSetTextAction()).fetchSemanticsNode().positionInRoot.y
+        pumpUntil { top("Moorgate") < top("Stockwell") }
+        repeat(3) { compose.mainClock.advanceTimeBy(250); shadowOf(Looper.getMainLooper()).idle() }
+        save("trip_reversed.png")
+        tick()
+        pumpUntil { shown("Moorgate to Stockwell") }
+        val saved = runBlocking { repo.presets.first() }
+        assertEquals(listOf("Barbican", "Moorgate"), saved.map { it.stationName })
+        assertEquals(listOf("northern"), saved.last().lineIds)
+    }
+
+    /** A trip turns round when you are at its other end, but not if you then reverse it yourself. */
+    @Test
+    fun tripsFaceYou() {
+        live()
+        val repo = ApplicationProvider.getApplicationContext<OnTheDotApp>().repo
+        standAt(SampleTrips.stockwell.copy(lat = 51.518176, lon = -0.088322))
+        runBlocking { repo.deletePreset(SampleTrips.barbican.id); repo.savePreset(SampleTrips.stockwell) }
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        pumpUntil { shown("Moorgate to Stockwell") && !shown("Stockwell to Moorgate") }
+        assertEquals("trip:940GZZLUMGT:940GZZLUSKW", runBlocking { repo.selectedPreset.first() }?.id)
+        save("home_facing.png")
+        compose.onNodeWithContentDescription("Reverse direction").performClick()
+        pumpUntil { shown("Stockwell to Moorgate") }
+        repeat(8) { compose.mainClock.advanceTimeBy(250); shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(100) }
+        assertTrue(shown("Stockwell to Moorgate"))
+    }
+
+    /** One stop from the start of the Victoria line, so most of its trains come from the timetable. */
+    @Test
+    fun timetabledTrains() {
+        live()
+        val repo = ApplicationProvider.getApplicationContext<OnTheDotApp>().repo
+        runBlocking { repo.savePreset(SampleTrips.stockwellVictoria) }
+        pumpUntil { shown("Stockwell to Euston") && described("From the timetable") }
+        repeat(4) { compose.mainClock.advanceTimeBy(250) }
+        save("home_timetable.png")
     }
 
     private fun standAt(trip: Preset) {
@@ -413,11 +470,11 @@ class DeviceSmokeTest {
         val service = Robolectric.buildService(LiveService::class.java).create().get()
         val now = 1_800_000_000_000
         fun train(line: String, destination: String, seconds: Int) =
-            Train("$line$seconds", listOf(line), "P", destination, null, null, now + seconds * 1000L)
+            Train("$line$seconds", listOf(line), "P", destination, null, null, now + seconds * 1000L, scheduled = name == "near" && seconds > 600)
         val text = LiveNotificationText.of(
             trip = "Barbican → Moorgate",
             trains = listOf(
-                train("metropolitan", "Aldgate", 228),
+                train("metropolitan", "Aldgate", if (name == "dark" || name == "light") -8 else 228),
                 train("circle", "Hammersmith", 528),
                 train("hammersmith-city", "Barking", 738),
                 train("northern", "Morden", 948),

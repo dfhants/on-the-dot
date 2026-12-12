@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.TransferWithinAStation
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -107,10 +108,20 @@ fun TripScreen(
         }
     }
 
+    val reversible = remember(from, to) { direct(network, to, from) }
+    fun reverse() {
+        from = to.also { to = from }
+        lines = reversible.filter { it in lines }.ifEmpty { reversible }
+        query = ""
+        active = null
+        focusManager.clearFocus()
+    }
+
     PillScreen(
         pill = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             onDelete?.let { IconButton(onClick = it) { Icon(Icons.Outlined.Delete, "Delete") } }
+            IconButton(onClick = ::reverse, enabled = reversible.isNotEmpty()) { Icon(Icons.Default.SwapVert, "Reverse direction") }
             PillDot(Icons.Default.Check, "Save", enabled = lines.isNotEmpty()) { from?.let { f -> to?.let { t -> onDone(f, t, lines) } } }
         },
     ) { padding ->

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +35,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Notifications
@@ -73,11 +76,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.onthedot.OnTheDotApp
-import com.onthedot.domain.ArrivalProcessor
 import com.onthedot.domain.Format
 import com.onthedot.domain.LineStatus
 import com.onthedot.domain.Lines
 import com.onthedot.domain.Preset
+import com.onthedot.domain.Timetabled
 import com.onthedot.domain.Train
 import com.onthedot.domain.Trips
 import com.onthedot.live.LiveService
@@ -88,7 +91,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Favourite trips, each with its trains (swipe across for later ones) and a live notification bell.
- * The ones starting nearest to you come first. Tap one to edit or delete it.
+ * Each starts from the end you are nearer, and the ones starting nearest to you come first. Tap one to edit or delete it.
  */
 @Composable
 fun HomeScreen(
@@ -132,8 +135,20 @@ fun HomeScreen(
         onDeleteFinal()
     }
 
+    LaunchedEffect(favourites, location) {
+        val saved = favourites ?: return@LaunchedEffect
+        val here = location ?: return@LaunchedEffect
+        saved.forEach { trip ->
+            // The notification is for a train you may already be on, so its trip stays as it is.
+            if (live.serviceRunning.value && trip.id == selected?.id) return@forEach
+            val facing = Trips.facingYou(app.network, trip, saved, here)
+            if (facing != trip) app.repo.replacePreset(trip.id, facing)
+        }
+    }
+
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(favourites, owner) {
+    // Settling a direction doesn't need new trains.
+    LaunchedEffect(favourites?.map { it.copy(nearEnd = null) }, owner) {
         val trips = favourites?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) { live.pollBoard(trips) }
     }
@@ -173,7 +188,7 @@ fun HomeScreen(
                 FavouriteCard(
                     trip = p,
                     // Null until the first answer from TfL.
-                    trains = board.trips[p.id]?.trains?.filter { it.expectedArrivalMs - serverNow >= -ArrivalProcessor.EXPIRED_GRACE_MS },
+                    trains = board.trips[p.id]?.trains?.let { Timetabled.shown(it, board.statuses.values, serverNow, settings.keepMs) },
                     disrupted = p.effectiveLineIds.mapNotNull { board.statuses[it] }.filterNot { it.isGoodService },
                     live = serviceRunning && selected?.id == p.id,
                     serverNow = serverNow,
@@ -198,6 +213,7 @@ fun HomeScreen(
                             }
                         }
                     },
+                    onFlip = remember(p, saved) { Trips.flipped(app.network, p, saved) }?.let { { scope.launch { app.repo.replacePreset(p.id, it) } } },
                     onEdit = { onEdit(p) },
                     modifier = Modifier.animateItem(),
                 )
@@ -220,6 +236,8 @@ private fun FavouriteCard(
     notificationsOn: Boolean,
     serverNow: Long,
     onBell: (Boolean) -> Unit,
+    /** Null if it can't be turned round. */
+    onFlip: (() -> Unit)?,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -239,23 +257,16 @@ private fun FavouriteCard(
                         Icon(Icons.Default.NotificationsOff, "Notifications are off. Open settings", tint = StaleRed)
                     }
                 }
+                onFlip?.let {
+                    IconButton(onClick = it) {
+                        Icon(Icons.Default.SwapHoriz, "Reverse direction", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 IconToggleButton(checked = live, onCheckedChange = onBell) {
                     Icon(
                         if (live) Icons.Default.NotificationsActive else Icons.Outlined.Notifications,
                         if (live) "Stop live notification" else "Start live notification",
                     )
-                }
-            }
-            if (disrupted.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    disrupted.forEach { s ->
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            LineDot(s.lineId)
-                            val colour = if (s.isSevere) StaleRed else Amber
-                            Icon(Icons.Default.Warning, s.lineName, Modifier.size(16.dp), tint = colour)
-                            Text(s.shortDescription, color = colour, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
                 }
             }
             when {
@@ -266,6 +277,18 @@ private fun FavouriteCard(
                     LazyRow(Modifier.fadingEdges(scroll), state = scroll, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(trains, key = { it.key }) {
                             NextTrain(it, Math.floorDiv(it.expectedArrivalMs - serverNow, 1000L), Modifier.width(104.dp))
+                        }
+                    }
+                }
+            }
+            if (disrupted.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    disrupted.forEach { s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            LineDot(s.lineId)
+                            val colour = if (s.isSevere) StaleRed else Amber
+                            Icon(Icons.Default.Warning, s.lineName, Modifier.size(16.dp), tint = colour)
+                            Text(s.shortDescription, color = colour, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -281,17 +304,26 @@ private fun NextTrain(train: Train, secondsLeft: Long, modifier: Modifier) {
             train.lineIds.forEach { Box(Modifier.width(4.dp).height((36 / train.lineIds.size).dp).background(Color(Lines.colour(it)))) }
         }
         Column {
-            Text(Format.countdown(secondsLeft), fontFamily = FontFamily.Monospace, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    Format.countdown(secondsLeft), fontFamily = FontFamily.Monospace, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    color = if (secondsLeft < 0) StaleRed else Color.Unspecified,
+                )
+                if (train.scheduled) {
+                    Icon(Icons.Default.Schedule, "From the timetable", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (!train.certain) {
+                    // As tall as the capitals beside it, and centred on them: they sit a little above the middle of the line.
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, "May not go to your destination", Modifier.offset(y = (-0.5).dp).size(12.dp), tint = Amber)
+                }
                 Text(
                     // "Hammersmith (H&C Line)" doesn't fit; the line colour says which.
                     train.destination.substringBefore(" ("), Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                if (!train.certain) {
-                    Icon(Icons.AutoMirrored.Filled.HelpOutline, "May not go to your destination", Modifier.size(14.dp), tint = Amber)
-                }
             }
         }
     }

@@ -50,17 +50,34 @@ data class Network(val stations: List<NetworkStation>, val routes: List<Route>) 
         return stations.filter { it.id in ids }
     }
 
+    /**
+     * The direction of trains to [to] if every train of [line] heading that way starts at [from] or
+     * up to [Timetabled.NEAR_START_STOPS] stops before it. Otherwise null.
+     */
+    fun nearStart(line: String, from: String, to: String): String? {
+        val here = routes.filter { it.line == line && from in it.stops.dropLast(1) }
+        val direction = here.filter { it.serves(from, to) }.map { it.direction }.distinct().singleOrNull() ?: return null
+        return direction.takeIf { here.filter { it.direction == direction }.all { it.stops.indexOf(from) <= Timetabled.NEAR_START_STOPS } }
+    }
 
+    /** Expected time of the last train in [raw] leaving [from] on [line] in [direction], whether or not it goes your way. */
+    fun lastLiveMs(line: String, from: String, direction: String, raw: List<ArrivalDto>): Long? {
+        val directionOf = directions(raw)
+        return raw.filter { it.lineId == line && it.destinationNaptanId != from && directionOf(it) == direction }
+            .mapNotNull { ArrivalProcessor.parseInstantMs(it.expectedArrival) }.maxOrNull()
+    }
+
+    /** Some predictions have no direction; borrow it from other trains on the same platform. */
+    private fun directions(raw: List<ArrivalDto>): (ArrivalDto) -> String? {
+        val platformDirection = raw.groupBy { it.lineId to it.platformName }
+            .mapValues { (_, v) -> v.mapNotNull { it.direction?.ifBlank { null } }.distinct().singleOrNull() }
+        return { dto -> dto.direction?.ifBlank { null } ?: platformDirection[dto.lineId to dto.platformName] }
+    }
 
     /** Decides which trains in one arrivals response for [from] call at [to]. */
     fun matcher(from: String, to: String, raw: List<ArrivalDto>): (ArrivalDto) -> Serves {
-        // Some predictions have no direction; borrow it from other trains on the same platform.
-        val platformDirection = raw.groupBy { it.lineId to it.platformName }
-            .mapValues { (_, v) -> v.mapNotNull { it.direction?.ifBlank { null } }.distinct().singleOrNull() }
-        return { dto ->
-            val direction = dto.direction?.ifBlank { null } ?: platformDirection[dto.lineId to dto.platformName]
-            serves(from, to, dto, direction)
-        }
+        val directionOf = directions(raw)
+        return { dto -> serves(from, to, dto, directionOf(dto)) }
     }
 
     private fun serves(from: String, to: String, dto: ArrivalDto, direction: String?): Serves {

@@ -110,7 +110,7 @@ class NetworkTest {
         val west = ArrivalProcessor.process(bar, emptyList(), null, serves = net.matcher(barbican, id("Uxbridge"), bar))
         assertTrue(west.isNotEmpty())
         assertTrue(west.all { it.platformName.startsWith("Westbound") })
-        assertTrue(west.filter { it.destination == ArrivalProcessor.CHECK_FRONT }.none { it.certain })
+        assertTrue(west.filter { it.destination == ArrivalProcessor.CHECK_TRAIN }.none { it.certain })
     }
 
     @Test

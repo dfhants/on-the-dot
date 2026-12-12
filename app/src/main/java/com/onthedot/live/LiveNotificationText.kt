@@ -14,7 +14,7 @@ import com.onthedot.domain.Verdict
  * because the next one usually isn't the one to aim for. With location on, each has the pace it
  * needs, as a coloured icon: green for a stroll, amber for walking fast, red for running, and a grey
  * cross if even running isn't enough. The pace is a rough estimate that people learn to adjust for, so
- * no train is ever hidden. A bar in the line's colour stands beside each.
+ * no train is ever hidden. A small clock marks times that come from the timetable. A bar in the line's colour stands beside each.
  * Compared between ticks, so it is only re-posted when something visible changes: every second while
  * the screen is on, once a minute while it is off.
  *
@@ -22,7 +22,7 @@ import com.onthedot.domain.Verdict
  * colours next to the times.
  */
 data class LiveNotificationText(val trip: String, val trains: List<Next>, val problem: Problem?, val dark: Boolean) {
-    data class Next(val lineId: String, val due: String, val pace: Verdict?)
+    data class Next(val lineId: String, val due: String, val pace: Verdict?, val scheduled: Boolean = false, val overdue: Boolean = false)
     data class Problem(val text: String, val severe: Boolean)
 
     // The app's own colours for each theme.
@@ -48,7 +48,9 @@ data class LiveNotificationText(val trip: String, val trains: List<Next>, val pr
             setTextViewText(cell.time, train?.due ?: title)
             // A problem means the times can't be trusted, so neither can the pace.
             val pace = train?.pace?.takeIf { problem == null }
-            setTextColor(cell.time, plain)
+            setTextColor(cell.time, if (train?.overdue == true) red else plain)
+            setViewVisibility(cell.clock, if (train?.scheduled == true) View.VISIBLE else View.GONE)
+            setInt(cell.clock, "setColorFilter", grey)
             setViewVisibility(cell.pace, if (pace != null) View.VISIBLE else View.GONE)
             if (train != null) setInt(cell.bar, "setColorFilter", barColour(train.lineId))
             if (pace != null) {
@@ -91,13 +93,13 @@ data class LiveNotificationText(val trip: String, val trains: List<Next>, val pr
     }
 
     companion object {
-        private class Cell(val group: Int, val bar: Int, val time: Int, val pace: Int)
+        private class Cell(val group: Int, val bar: Int, val time: Int, val clock: Int, val pace: Int)
 
         private val CELLS = listOf(
-            Cell(R.id.train0, R.id.bar0, R.id.time0, R.id.pace0),
-            Cell(R.id.train1, R.id.bar1, R.id.time1, R.id.pace1),
-            Cell(R.id.train2, R.id.bar2, R.id.time2, R.id.pace2),
-            Cell(R.id.train3, R.id.bar3, R.id.time3, R.id.pace3),
+            Cell(R.id.train0, R.id.bar0, R.id.time0, R.id.clock0, R.id.pace0),
+            Cell(R.id.train1, R.id.bar1, R.id.time1, R.id.clock1, R.id.pace1),
+            Cell(R.id.train2, R.id.bar2, R.id.time2, R.id.clock2, R.id.pace2),
+            Cell(R.id.train3, R.id.bar3, R.id.time3, R.id.clock3, R.id.pace3),
         )
 
         /** [paces] has one verdict per train, if known. [seconds] false shows whole minutes. */
@@ -113,7 +115,7 @@ data class LiveNotificationText(val trip: String, val trains: List<Next>, val pr
             trip = trip,
             trains = trains.take(CELLS.size).mapIndexed { i, t ->
                 val left = Math.floorDiv(t.expectedArrivalMs - serverNowMs, 1000L)
-                Next(t.lineIds.first(), if (seconds) Format.countdown(left) else Format.coarseCountdown(left), paces?.get(i))
+                Next(t.lineIds.first(), if (seconds) Format.countdown(left) else Format.coarseCountdown(left), paces?.get(i), t.scheduled, left < 0)
             },
             problem = problem,
             dark = dark,

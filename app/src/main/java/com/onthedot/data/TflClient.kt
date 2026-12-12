@@ -73,6 +73,10 @@ class TflClient(
     suspend fun lineStatus(lineIds: List<String>): Timed<List<LineStatusDto>> =
         get(listOf("Line", lineIds.joinToString(","), "Status"), bust = false, parse = TflParser::lineStatus)
 
+    /** Every train leaving [stopId] in one direction ("inbound" or "outbound"), for each day of the week. */
+    suspend fun timetable(lineId: String, stopId: String, direction: String): TimetableResponseDto =
+        get(listOf("Line", lineId, "Timetable", stopId), bust = false, extra = mapOf("direction" to direction), parse = TflParser::timetable).body
+
     suspend fun search(query: String): SearchResponseDto =
         get(listOf("StopPoint", "Search", query), bust = false, extra = mapOf("modes" to "tube"), parse = TflParser::search).body
 

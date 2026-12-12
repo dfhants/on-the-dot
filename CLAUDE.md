@@ -33,6 +33,7 @@ British English, 24-hour time, spaced hyphen " - " not em dashes. Direct and pra
   Walk / WalkAdvice, Format, Backoff, Model (Preset, PlatformFilter, LineStatus), Network
   (stations and routes; decides which trains call at the destination), Trips, StationSearch.
 - `data/` TflClient (OkHttp), TflModels (kotlinx.serialization), AppRepository (DataStore).
+- `domain/Timetabled.kt` trains from the timetable, only for the first four stations of a line (owner's request, 2026-12-12).
 - `live/` LiveController (poller behind the service, plus `pollBoard`
   for the home screen), LiveService (foreground service,
   notification, location).
@@ -71,8 +72,7 @@ British English, 24-hour time, spaced hyphen " - " not em dashes. Direct and pra
   Cards are ordered by the nearest From station, with no manual reordering (owner's request, 2026-12-11).
   No separate train list page: they removed it as over-engineered. The app is for someone who knows
   the route and wants to know when the next train is. Keep it that simple.
-  The edit form (lines, platform, walking allowance) went for the same reason. Timetabled departures
-  are parked in docs/IDEAS.md.
+  The edit form (lines, platform, walking allowance) went for the same reason.
 - Name and icon (owner's choice, 2026-12-12): On the Dot, because the app is about timing it exactly for your
   train, not planning a journey. In the icon the solid line is the train and the steps are you, meeting at the dot.
 - Colours: the blue (#0019A8) and red (#DC241F) match the tube roundel, at the owner's request
@@ -87,6 +87,12 @@ British English, 24-hour time, spaced hyphen " - " not em dashes. Direct and pra
   needed, and a heavy text arrow between the names. It is a small faint grey icon now; a circled
   one in the line colours was tried and dropped, as the arrow was too hard to make out. Keep it plain.
 - Tapping a bell to start or move the live notification closes the app (owner's request).
+- One time limit for every train (owner's request, 2026-12-12): it goes 15 s after its time by default, whether TfL or
+  the app would have dropped it, and timetabled trains too. Trains TfL drops early are kept until then, unless
+  a live one is within 59 s on that platform.
+- Favourites turn round by themselves to start from the nearer end, and each card has arrows to do it by hand
+  (owner's request, 2026-12-12). A direction chosen by hand holds until you are nearer the other end. Also in the edit
+  screen's pill, where the tick saves it.
 - The refresh button is only an icon; the owner found the seconds counting next to it annoying. How
   often it refreshes is a setting (2026-12-11).
 - targetSdk 36 (Android 16); 37 is stable but untested.
@@ -102,7 +108,8 @@ British English, 24-hour time, spaced hyphen " - " not em dashes. Direct and pra
   cross but still show (owner's request, 2026-12-12). The owner: the next train is usually not the one to aim
   for, so don't over-focus on it (2026-12-11). They want four trains (to judge walking slower), line
   colour bars next to the times with no outline, pace as coloured icons, not words, and never emoji.
-  The times are plain text: colour on both the icon and the time annoyed them.
+  The times are plain text: colour on both the icon and the time annoyed them. Only times below zero are red, on the
+  cards too (owner's request, 2026-12-12).
   No destinations or delays; they rejected a longer version as far too much information.
 - Seconds everywhere, never "Due" or whole minutes while the screen is on: the owner says second
   precision is the whole point of the app (2026-12-11). Countdowns go negative, not stop at 0:00. Notification is
@@ -130,4 +137,5 @@ was already running.
 3. Countdowns stay correct with the phone clock set wrong on purpose.
 4. Permission-denied icons (bell off, location off) and their shortcut to system settings.
 
-Don't install on the phone until the owner says so; send them the rendered screenshots instead.
+Install finished, tested builds on the phone without asking (owner, 2026-12-12), and still send rendered screenshots
+of UI changes. Don't tap around in the app on the phone, as the owner is often using it.
